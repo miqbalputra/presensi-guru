@@ -1,5 +1,5 @@
 // Format tanggal ke dd-mm-yyyy
-type Holiday = { tanggal: string; is_workday?: string | number | boolean }
+type Holiday = { tanggal: string; is_workday?: string | number | boolean; target_gender?: string }
 type WorkdayOptions = Record<string, unknown> & {
   gender?: unknown
   jenisKelamin?: unknown
@@ -67,15 +67,21 @@ export const eachDateInRange = (startDate, endDate) => {
   return dates
 }
 
+const normalizeGender = (gender: unknown) => {
+  const value = String(gender || '').toLowerCase().trim()
+  if (['laki-laki', 'laki laki', 'male'].includes(value)) return 'male'
+  if (['perempuan', 'female'].includes(value)) return 'female'
+  return null
+}
+
+export const holidayAppliesToGender = (holiday: Holiday, gender: unknown) => {
+  const target = String(holiday.target_gender || '').trim().toLowerCase()
+  return !target || (normalizeGender(target) !== null && normalizeGender(target) === normalizeGender(gender))
+}
+
 export const getWorkdayDates = (startDate: string, endDate: string, holidays: Holiday[] = [], options: WorkdayOptions = {}) => {
-  const holidaysByDate = new Map(holidays.map(holiday => [holiday.tanggal, holiday]))
+  const holidaysByDate = new Map(holidays.filter(holiday => holidayAppliesToGender(holiday, options.gender || options.jenisKelamin)).map(holiday => [holiday.tanggal, holiday]))
   const isEnabled = (value) => value === true || value === '1' || value === 1
-  const normalizeGender = (gender) => {
-    const value = String(gender || '').toLowerCase().trim()
-    if (['laki-laki', 'laki laki', 'male'].includes(value)) return 'male'
-    if (['perempuan', 'female'].includes(value)) return 'female'
-    return null
-  }
   const gender = normalizeGender(options.gender || options.jenisKelamin)
   const hasSpecificWeekendSettings = [
     'saturday_male_workday_enabled',

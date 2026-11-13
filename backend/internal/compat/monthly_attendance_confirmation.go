@@ -126,7 +126,7 @@ func (h *Handler) buildMonthlyConfirmationReport(teacher models.User, start, end
 			note = "Hari kerja opsional — tidak presensi"
 		case overrideOff:
 			note = "Libur khusus (override admin)"
-		case calendar.holidays[dateString].Nama != "" && !calendar.holidays[dateString].IsWorkday:
+		case calendar.holidays[dateString].Nama != "" && calendar.holidays[dateString].AppliesTo(teacher) && !calendar.holidays[dateString].IsWorkday:
 			note = fmt.Sprintf("%s — tidak presensi", calendar.holidays[dateString].Nama)
 		case date.Weekday() == time.Saturday || date.Weekday() == time.Sunday:
 			note = "Akhir pekan — tidak presensi"

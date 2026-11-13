@@ -14,6 +14,7 @@
     "verify:deployment": "node scripts/verify-deployment.mjs",
     "verify:pwa": "node scripts/verify-pwa.mjs",
     "test:reconciliation": "node --test scripts/reconcile-attendance.test.mjs",
+    "test:holidays": "node --test scripts/gender-holidays.test.mjs",
     "test:load:staging": "node scripts/load-test-staging.mjs",
     "verify:staging": "node scripts/verify-staging.mjs"
   },

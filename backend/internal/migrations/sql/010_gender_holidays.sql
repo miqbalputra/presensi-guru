@@ -1,0 +1,1 @@
+ALTER TABLE holidays ADD COLUMN target_gender VARCHAR(20) NOT NULL DEFAULT '';

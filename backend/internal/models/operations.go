@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -24,10 +25,16 @@ type Holiday struct {
 	Keterangan     *string   `gorm:"column:keterangan" json:"keterangan,omitempty"`
 	CreatedAt      time.Time `gorm:"column:created_at" json:"created_at"`
 	IsWorkday      bool      `gorm:"column:is_workday" json:"is_workday"`
+	TargetGender   string    `gorm:"column:target_gender;size:20;not null;default:''" json:"target_gender"`
 	JamMasukKhusus *string   `gorm:"column:jam_masuk_khusus" json:"jam_masuk_khusus,omitempty"`
 }
 
 func (Holiday) TableName() string { return "holidays" }
+
+// An empty target preserves the school-wide scope of existing calendar entries.
+func (h Holiday) AppliesTo(user User) bool {
+	return h.TargetGender == "" || user.JenisKelamin != nil && strings.EqualFold(strings.TrimSpace(*user.JenisKelamin), h.TargetGender)
+}
 
 // MarshalJSON keeps DATE columns date-only at the API boundary. Returning the
 // database driver's full timestamp here makes clients append another time
@@ -41,6 +48,7 @@ func (h Holiday) MarshalJSON() ([]byte, error) {
 		Keterangan     *string   `json:"keterangan,omitempty"`
 		CreatedAt      time.Time `json:"created_at"`
 		IsWorkday      bool      `json:"is_workday"`
+		TargetGender   string    `json:"target_gender"`
 		JamMasukKhusus *string   `json:"jam_masuk_khusus,omitempty"`
 	}
 	tanggal := ""
@@ -50,7 +58,7 @@ func (h Holiday) MarshalJSON() ([]byte, error) {
 	return json.Marshal(holidayJSON{
 		ID: h.ID, Tanggal: tanggal, Nama: h.Nama, Jenis: h.Jenis,
 		Keterangan: h.Keterangan, CreatedAt: h.CreatedAt,
-		IsWorkday: h.IsWorkday, JamMasukKhusus: h.JamMasukKhusus,
+		IsWorkday: h.IsWorkday, TargetGender: h.TargetGender, JamMasukKhusus: h.JamMasukKhusus,
 	})
 }
 

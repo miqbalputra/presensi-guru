@@ -102,6 +102,13 @@ func (h *Handler) buildTeacherAttendanceReport(teacher models.User, start, end t
 			rows = append(rows, journalReportVirtualRow(dateString, "cuti", "Cuti — tidak wajib presensi"))
 			continue
 		}
+		// A gender-specific exemption also labels existing logs as Libur in
+		// the report/snapshot, so downstream performance summaries cannot count
+		// the day as work. Original logs remain available to admin corrections.
+		if holiday, found := calendar.holidays[dateString]; found && holiday.TargetGender != "" && holiday.AppliesTo(teacher) && !holiday.IsWorkday {
+			rows = append(rows, journalReportVirtualRow(dateString, "libur", fmt.Sprintf("%s — tidak presensi", holiday.Nama)))
+			continue
+		}
 		log, hasLog := logByDate[dateString]
 		isWorkday, isOptional, isOverrideOff := journalReportDayType(calendar, teacher, date, overrideByDate)
 
@@ -147,7 +154,7 @@ func (h *Handler) buildTeacherAttendanceReport(teacher models.User, start, end t
 			rows = append(rows, journalReportVirtualRow(dateString, "libur_override", "Libur khusus (override admin)"))
 			continue
 		}
-		if holiday, ok := calendar.holidays[dateString]; ok && !holiday.IsWorkday {
+		if holiday, ok := calendar.holidays[dateString]; ok && holiday.AppliesTo(teacher) && !holiday.IsWorkday {
 			label := strings.TrimSpace(holiday.Nama)
 			if label == "" {
 				label = "Libur"
@@ -233,10 +240,13 @@ func journalReportDayType(calendar workdayCalendar, teacher models.User, date ti
 		return false, false, false
 	}
 	dateString := date.Format("2006-01-02")
+	if holiday, found := calendar.holidays[dateString]; found && holiday.AppliesTo(teacher) && !holiday.IsWorkday {
+		return false, false, false
+	}
 	if _, optional := calendar.optional[dateString]; optional {
 		return false, true, false
 	}
-	if holiday, holidayFound := calendar.holidays[dateString]; holidayFound {
+	if holiday, holidayFound := calendar.holidays[dateString]; holidayFound && holiday.AppliesTo(teacher) {
 		return holiday.IsWorkday, false, false
 	}
 	if date.Weekday() == time.Saturday || date.Weekday() == time.Sunday {

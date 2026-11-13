@@ -216,12 +216,19 @@ func (h *Handler) integrationAuth(c *fiber.Ctx) error {
 func integrationAdminClaims() *auth.Claims { return &auth.Claims{Role: "admin"} }
 
 func (h *Handler) n8nGuru(c *fiber.Ctx) error {
+	holiday, err := h.reminderHoliday(time.Now().In(appLocation(h)))
+	if err != nil {
+		return err
+	}
 	var users []models.User
 	if err := h.db.Where("role = ? AND archived_at IS NULL AND is_on_leave = ?", "guru", false).Order("nama ASC").Find(&users).Error; err != nil {
 		return err
 	}
 	data := make([]map[string]any, 0, len(users))
 	for _, user := range users {
+		if holiday.ID != 0 && holiday.AppliesTo(user) {
+			continue
+		}
 		data = append(data, mapUser(user))
 	}
 	return httpx.Success(c, "Data guru berhasil diambil", data)

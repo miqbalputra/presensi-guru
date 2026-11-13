@@ -50,6 +50,10 @@ func (h *Handler) n8nMonthlyConfirmationReminders(c *fiber.Ctx) error {
 	shouldSend, reminderType := monthlyConfirmationReminderWindow(now)
 	items := make([]fiber.Map, 0)
 	if shouldSend {
+		holiday, err := h.reminderHoliday(now)
+		if err != nil {
+			return err
+		}
 		var users []models.User
 		if err := h.db.Where("role = ? AND archived_at IS NULL", "guru").Order("nama ASC").Find(&users).Error; err != nil {
 			return err
@@ -64,7 +68,7 @@ func (h *Handler) n8nMonthlyConfirmationReminders(c *fiber.Ctx) error {
 		}
 
 		for _, user := range users {
-			if user.IsOnLeave {
+			if user.IsOnLeave || holiday.ID != 0 && holiday.AppliesTo(user) {
 				continue
 			}
 			if _, _, eligible := monthlyConfirmationTarget(user, now); !eligible {

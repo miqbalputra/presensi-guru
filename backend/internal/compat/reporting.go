@@ -68,10 +68,13 @@ func (calendar workdayCalendar) isWorkday(user models.User, date time.Time) (boo
 		return false, false
 	}
 	dateString := date.Format("2006-01-02")
+	if holiday, ok := calendar.holidays[dateString]; ok && holiday.AppliesTo(user) && !holiday.IsWorkday {
+		return false, false
+	}
 	if _, ok := calendar.optional[dateString]; ok {
 		return false, true
 	}
-	if holiday, ok := calendar.holidays[dateString]; ok {
+	if holiday, ok := calendar.holidays[dateString]; ok && holiday.AppliesTo(user) {
 		return holiday.IsWorkday, false
 	}
 	if date.Weekday() != time.Saturday && date.Weekday() != time.Sunday {
@@ -102,13 +105,16 @@ func (h *Handler) isWorkday(user models.User, date time.Time) (bool, bool, error
 	if holidayQuery.Error != nil && !errors.Is(holidayQuery.Error, gorm.ErrRecordNotFound) {
 		return false, false, holidayQuery.Error
 	}
+	if holidayQuery.Error == nil && holiday.AppliesTo(user) && !holiday.IsWorkday {
+		return false, false, nil
+	}
 	var optional models.OptionalWorkday
 	optionalQuery := h.db.Where("tanggal = ?", dateString).First(&optional)
 	isOptional := optionalQuery.Error == nil
 	if isOptional {
 		return false, true, nil
 	}
-	if holidayQuery.Error == nil {
+	if holidayQuery.Error == nil && holiday.AppliesTo(user) {
 		return holiday.IsWorkday, false, nil
 	}
 	if date.Weekday() != time.Saturday && date.Weekday() != time.Sunday {

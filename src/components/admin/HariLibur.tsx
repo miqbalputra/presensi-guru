@@ -24,6 +24,7 @@ function HariLibur({ user }) {
     jenis: 'nasional',
     keterangan: '',
     isWorkday: 0,
+    target_gender: '',
     jamMasukKhusus: ''
   })
 
@@ -62,6 +63,7 @@ function HariLibur({ user }) {
       jenis: 'nasional',
       keterangan: '',
       isWorkday: 0,
+      target_gender: '',
       jamMasukKhusus: ''
     })
     setShowModal(true)
@@ -78,6 +80,7 @@ function HariLibur({ user }) {
       jenis: 'sekolah',
       keterangan: '',
       isWorkday: 0,
+      target_gender: '',
       jamMasukKhusus: ''
     })
     setShowModal(true)
@@ -92,6 +95,7 @@ function HariLibur({ user }) {
       jenis: holiday.jenis,
       keterangan: holiday.keterangan || '',
       isWorkday: holiday.is_workday || 0,
+      target_gender: holiday.target_gender || '',
       jamMasukKhusus: holiday.jam_masuk_khusus || ''
     })
     setShowModal(true)
@@ -137,6 +141,7 @@ function HariLibur({ user }) {
           jenis: formData.jenis,
           keterangan: formData.keterangan,
           isWorkday: formData.isWorkday,
+          target_gender: formData.target_gender,
           jamMasukKhusus: formData.jamMasukKhusus
         })
 
@@ -293,8 +298,9 @@ function HariLibur({ user }) {
           <div className="text-sm text-blue-800">
             <p className="font-semibold mb-1">Informasi:</p>
             <ul className="list-disc list-inside space-y-1">
-              <li>Hari Sabtu dan Minggu otomatis libur (tidak perlu ditambahkan)</li>
-              <li>Guru tidak bisa melakukan presensi di hari libur</li>
+              <li>Hari kerja Sabtu dan Minggu mengikuti pengaturan sekolah.</li>
+              <li>Libur dapat berlaku untuk semua guru atau hanya gender yang dipilih.</li>
+              <li>Guru yang libur tidak wajib presensi, tidak menerima pengingat, dan tanggalnya tidak dihitung sebagai hari kerja atau Alfa.</li>
               <li>Hari libur akan ditampilkan dengan pesan khusus di aplikasi guru</li>
             </ul>
           </div>
@@ -321,6 +327,7 @@ function HariLibur({ user }) {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Tanggal</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nama Libur</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Jenis</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Berlaku untuk</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Keterangan</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status Kerja</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Aksi</th>
@@ -342,6 +349,9 @@ function HariLibur({ user }) {
                       </span>
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-600">
+                      {holiday.target_gender ? `Guru ${holiday.target_gender.toLowerCase()}` : 'Semua guru'}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-600">
                       {holiday.keterangan || '-'}
                     </td>
                     <td className="px-6 py-4 text-sm">
@@ -351,7 +361,7 @@ function HariLibur({ user }) {
                           <span className="text-xs text-gray-500">Jam: {holiday.jam_masuk_khusus?.substring(0, 5) || '-'}</span>
                         </div>
                       ) : (
-                        <span className="text-gray-400 italic text-xs">Libur Total</span>
+                        <span className="text-gray-600 text-xs">Libur — bukan hari kerja</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-sm">
@@ -479,8 +489,18 @@ function HariLibur({ user }) {
                 />
               </div>
 
+              <div>
+                <label htmlFor="holiday-target-gender" className="block text-sm font-medium text-gray-700 mb-1">Berlaku untuk</label>
+                <select id="holiday-target-gender" value={formData.target_gender} onChange={e => setFormData({ ...formData, target_gender: e.target.value, ...(e.target.value ? { isWorkday: 0, jamMasukKhusus: '' } : {}) })} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                  <option value="">Semua guru</option>
+                  <option value="Laki-laki">Guru laki-laki saja</option>
+                  <option value="Perempuan">Guru perempuan saja</option>
+                </select>
+                <p className="mt-2 text-sm text-gray-600">{formData.isWorkday == 1 ? 'Agenda ini dihitung sebagai hari kerja untuk semua guru.' : 'Guru yang dipilih tidak menerima pengingat presensi. Tanggal ini menjadi hari libur, dikeluarkan dari jumlah hari kerja, dan tidak dihitung Alfa. Guru dengan gender lainnya mengikuti jadwal biasa.'}</p>
+              </div>
+
               {/* Special Workday Section */}
-              <div className="bg-blue-50 p-4 rounded-lg space-y-3 border border-blue-100">
+              {!formData.target_gender && <div className="bg-blue-50 p-4 rounded-lg space-y-3 border border-blue-100">
                 <label className="flex items-center gap-3 cursor-pointer">
                   <input
                     type="checkbox"
@@ -508,7 +528,7 @@ function HariLibur({ user }) {
                     </p>
                   </div>
                 )}
-              </div>
+              </div>}
 
               <div className="flex gap-3 pt-4">
                 <button

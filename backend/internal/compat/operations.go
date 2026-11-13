@@ -182,6 +182,11 @@ func (h *Handler) holidays(c *fiber.Ctx) error {
 			return err
 		}
 		var conflict models.Holiday
+		targetGender, err := holidayTargetGender(body, current.TargetGender)
+		if err != nil {
+			return invalid(c, err.Error())
+		}
+		updates["target_gender"] = targetGender
 		conflictQuery := h.db.Where("tanggal >= ? AND tanggal < ? AND id <> ?", date, date.AddDate(0, 0, 1), id).First(&conflict)
 		if conflictQuery.Error == nil {
 			return httpx.Error(c, fiber.StatusConflict, "DATE_ALREADY_CONFIGURED", "Tanggal tersebut sudah memiliki hari libur atau agenda. Edit jadwal yang sudah ada.")
@@ -211,6 +216,10 @@ func (h *Handler) holidays(c *fiber.Ctx) error {
 }
 
 func (h *Handler) createHoliday(c *fiber.Ctx, body map[string]any) error {
+	targetGender, err := holidayTargetGender(body, "")
+	if err != nil {
+		return invalid(c, err.Error())
+	}
 	name := stringValue(body, "nama")
 	kind := stringValue(body, "jenis")
 	if name == "" {
@@ -247,9 +256,9 @@ func (h *Handler) createHoliday(c *fiber.Ctx, body map[string]any) error {
 			return httpx.Error(c, fiber.StatusConflict, "DATE_ALREADY_CONFIGURED", "Tanggal tersebut sudah memiliki hari libur atau agenda. Edit jadwal yang sudah ada.")
 		}
 		specialTime := pointerString(normalizeTime(stringValue(body, "jamMasukKhusus", "jam_masuk_khusus")))
-		updates := map[string]any{"nama": name, "jenis": kind, "keterangan": stringValue(body, "keterangan"), "is_workday": boolValue(body, "isWorkday", "is_workday"), "jam_masuk_khusus": specialTime}
+		updates := map[string]any{"nama": name, "jenis": kind, "keterangan": stringValue(body, "keterangan"), "is_workday": boolValue(body, "isWorkday", "is_workday"), "jam_masuk_khusus": specialTime, "target_gender": targetGender}
 		if query.Error == gorm.ErrRecordNotFound {
-			holiday = models.Holiday{Tanggal: date, Nama: name, Jenis: kind, Keterangan: pointerString(stringValue(body, "keterangan")), IsWorkday: boolValue(body, "isWorkday", "is_workday"), JamMasukKhusus: specialTime}
+			holiday = models.Holiday{Tanggal: date, Nama: name, Jenis: kind, Keterangan: pointerString(stringValue(body, "keterangan")), IsWorkday: boolValue(body, "isWorkday", "is_workday"), JamMasukKhusus: specialTime, TargetGender: targetGender}
 			if err := h.db.Create(&holiday).Error; err != nil {
 				if isDuplicateError(err) {
 					return httpx.Error(c, fiber.StatusConflict, "DATE_ALREADY_CONFIGURED", "Tanggal tersebut sudah memiliki jadwal lain.")
@@ -265,6 +274,24 @@ func (h *Handler) createHoliday(c *fiber.Ctx, body map[string]any) error {
 		}
 	}
 	return httpx.Success(c, "Hari libur berhasil disimpan", nil)
+}
+
+func holidayTargetGender(body map[string]any, fallback string) (string, error) {
+	raw, supplied := body["target_gender"]
+	if !supplied {
+		raw, supplied = body["targetGender"]
+	}
+	if supplied {
+		value, ok := raw.(string)
+		if !ok || !contains([]string{"", "Laki-laki", "Perempuan"}, value) {
+			return "", fmt.Errorf("Sasaran libur harus Semua guru, Laki-laki, atau Perempuan")
+		}
+		fallback = value
+	}
+	if fallback != "" && boolValue(body, "isWorkday", "is_workday") {
+		return "", fmt.Errorf("Libur khusus gender adalah hari non-kerja; nonaktifkan Guru Tetap Masuk")
+	}
+	return fallback, nil
 }
 
 func validateWorkAgendaTime(body map[string]any) error {
@@ -297,6 +324,10 @@ func (h *Handler) checkDate(c *fiber.Ctx, value string) error {
 	user := models.User{}
 	if gender != "" {
 		user.JenisKelamin = &gender
+	}
+	hasHoliday = hasHoliday && holiday.AppliesTo(user)
+	if !hasHoliday {
+		holiday = models.Holiday{}
 	}
 	workday, optional, err := h.isWorkday(user, date)
 	if err != nil {
@@ -503,7 +534,10 @@ func (h *Handler) guruHome(c *fiber.Ctx) error {
 	if holidayQuery.Error != nil && holidayQuery.Error != gorm.ErrRecordNotFound {
 		return holidayQuery.Error
 	}
-	hasHoliday := holidayQuery.Error == nil
+	hasHoliday := holidayQuery.Error == nil && holiday.AppliesTo(user)
+	if !hasHoliday {
+		holiday = models.Holiday{}
+	}
 	isWeekend := attendanceDate.Weekday() == time.Saturday || attendanceDate.Weekday() == time.Sunday
 	effectiveWorkday := workday || optional
 	pulangTarget, hasPiketPulangTarget, err := h.checkoutTarget(user.ID, attendanceDate, settings)
@@ -564,6 +598,10 @@ func (h *Handler) statusRekan(c *fiber.Ctx) error {
 		return err
 	}
 	items := make([]map[string]any, 0, len(users))
+	calendar, err := h.loadWorkdayCalendar(attendanceDate, attendanceDate)
+	if err != nil {
+		return err
+	}
 	for _, teacher := range users {
 		var attendance models.AttendanceLog
 		query := h.db.Where("user_id = ? AND tanggal = ?", teacher.ID, date).Limit(1).Find(&attendance)
@@ -600,6 +638,8 @@ func (h *Handler) statusRekan(c *fiber.Ctx) error {
 		}
 		if teacher.OnLeaveOn(attendanceDate) {
 			status, storedStatus, jamMasuk, jamPulang, lateMinutes = "cuti", "cuti", "-", nil, nil
+		} else if holiday, found := calendar.holidays[date]; found && holiday.AppliesTo(teacher) && !holiday.IsWorkday && query.RowsAffected == 0 {
+			status, storedStatus = "libur", "libur"
 		}
 		var roles []string
 		if teacher.Jabatan != nil {

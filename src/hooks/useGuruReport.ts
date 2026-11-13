@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { formatDateForInput, getWorkdayDates } from '../utils/dateUtils'
+import { formatDateForInput, getWorkdayDates, holidayAppliesToGender } from '../utils/dateUtils'
 import {
   presensiAPI,
   holidaysAPI,
@@ -155,6 +155,12 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
 
   const getGender = useCallback((g) => g?.jenisKelamin || g?.jenis_kelamin || '', [])
 
+  const getOptionalDates = useCallback((g) => {
+    const leaveDates = new Set(leaveDatesCache[`${g.id}_${startDate}_${endDate}`] || [])
+    const holidayDates = new Set(holidays.filter(h => Number(h.is_workday) !== 1 && holidayAppliesToGender(h, getGender(g))).map(h => h.tanggal))
+    return optionalWorkdays.filter(date => !leaveDates.has(date) && !holidayDates.has(date))
+  }, [optionalWorkdays, holidays, getGender, leaveDatesCache, startDate, endDate])
+
   const getRangeWorkdays = useCallback(
     (g = null) => {
       if (g?.id) {
@@ -208,7 +214,7 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
       const g = sourceGuru && String(sourceGuru.id) === String(guruId) ? sourceGuru : { id: guruId, jenisKelamin: getGender(sourceGuru) }
       const relevantDates = getRelevantDates(g)
       const workdaySet = new Set(relevantDates)
-      const optionalSet = new Set(optionalWorkdays)
+      const optionalSet = new Set(getOptionalDates(g))
       const guruLogs = getGuruLogsInRange(guruId)
 
       const workdayLogs = guruLogs.filter((l) => workdaySet.has(l.tanggal))
@@ -229,7 +235,7 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
 
       return { guruLogs: [...workdayLogs, ...optionalLogs], totalHari, hadir, izin, sakit, alfa, persentase }
     },
-    [guru, getRelevantDates, optionalWorkdays, getGuruLogsInRange, getGender]
+    [guru, getRelevantDates, getOptionalDates, getGuruLogsInRange, getGender]
   )
 
   const getGuruReportRows = useCallback(
@@ -238,13 +244,14 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
       const g = sourceGuru && String(sourceGuru.id) === String(guruId) ? sourceGuru : { id: guruId, jenisKelamin: getGender(sourceGuru) }
       const logsByDate = new Map(getGuruLogsInRange(guruId).map((log) => [log.tanggal, log]))
       const userOverrides = getUserOverrides(g.id)
-      const optionalSet = new Set(optionalWorkdays)
+      const optionalDates = getOptionalDates(g)
+      const optionalSet = new Set(optionalDates)
 
       // Bangun map hari libur (non-workday) untuk ditampilkan sebagai 'Libur'
       const holidayByDate = new Map()
       holidays.forEach((h) => {
         const isWorkdayHoliday = Number(h.is_workday) === 1
-        if (!isWorkdayHoliday && h.tanggal >= startDate && h.tanggal <= endDate) {
+        if (!isWorkdayHoliday && holidayAppliesToGender(h, getGender(g)) && h.tanggal >= startDate && h.tanggal <= endDate) {
           holidayByDate.set(h.tanggal, h)
         }
       })
@@ -252,7 +259,7 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
       const workdayDates = getRelevantDates(g)
       const leaveDates = (leaveDatesCache[`${guruId}_${startDate}_${endDate}`] || []).filter(date => date <= formatDateForInput(new Date()))
       const leaveSet = new Set(leaveDates)
-      const optionalDatesWithPresence = optionalWorkdays.filter((d) => logsByDate.has(d))
+      const optionalDatesWithPresence = optionalDates.filter((d) => logsByDate.has(d))
       const holidayDates = Array.from(holidayByDate.keys())
       const allDates = Array.from(new Set([...workdayDates, ...leaveDates, ...optionalDatesWithPresence, ...holidayDates])).sort()
 
@@ -260,6 +267,10 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
         if (leaveSet.has(date)) return { id: `cuti-${guruId}-${date}`, userId: guruId, tanggal: date, jamMasuk: "-", jamPulang: "-", status: "cuti", keterangan: "Cuti — tidak wajib presensi" }
         const log = logsByDate.get(date)
         const isOverrideOff = userOverrides.has(date) && !userOverrides.get(date)
+        const holiday = holidayByDate.get(date)
+        if (holiday?.target_gender) {
+          return { id: `libur-${guruId}-${date}`, userId: guruId, tanggal: date, jamMasuk: '-', jamPulang: '-', status: 'libur', keterangan: `${holiday.nama || 'Libur'} — tidak presensi` }
+        }
         if (log) return log
         if (optionalSet.has(date)) {
           return {
@@ -272,7 +283,6 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
           }
         }
         // Hari libur (non-workday holiday) — tampilkan sebagai Libur
-        const holiday = holidayByDate.get(date)
         if (holiday) {
           const namaLibur = holiday.nama || 'Libur'
           return {
@@ -294,7 +304,7 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
         }
       })
     },
-    [guru, getGuruLogsInRange, getUserOverrides, optionalWorkdays, getRelevantDates, getGender, holidays, startDate, endDate, leaveDatesCache]
+    [guru, getGuruLogsInRange, getUserOverrides, getOptionalDates, getRelevantDates, getGender, holidays, startDate, endDate, leaveDatesCache]
   )
 
   return {

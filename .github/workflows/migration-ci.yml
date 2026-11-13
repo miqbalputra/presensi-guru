@@ -39,6 +39,7 @@ jobs:
       - run: npm run verify:deployment
       - run: npm run verify:pwa
       - run: npm run test:reconciliation
+      - run: npm run test:holidays
       - run: npm audit --audit-level=high
 
       - uses: actions/setup-go@v5

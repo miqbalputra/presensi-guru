@@ -39,6 +39,8 @@ function GuruStatus() {
 
   const getStatusConfig = (statusFinal) => {
     switch (statusFinal) {
+      case 'libur':
+        return { icon: FileText, text: 'Libur', bg: 'bg-purple-50 dark:bg-purple-500/10', border: 'border-purple-200 dark:border-purple-500/20', badge: 'bg-purple-100 text-purple-800 dark:bg-purple-500/15 dark:text-purple-300', dot: 'bg-purple-500', iconColor: 'text-purple-600 dark:text-purple-400' }
       case 'cuti':
         return { icon: FileText, text: 'Cuti', bg: 'bg-blue-50 dark:bg-blue-500/10', border: 'border-blue-200 dark:border-blue-500/20', badge: 'bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300', dot: 'bg-blue-500', iconColor: 'text-blue-600 dark:text-blue-400' }
       case 'hadir':
@@ -229,7 +231,7 @@ function GuruStatus() {
                     </p>
                   )}
                   {/* Tampilkan jam masuk / pulang */}
-                  {guru.statusFinal !== 'belum' && guru.statusFinal !== 'izin' && guru.statusFinal !== 'sakit' && guru.statusFinal !== 'cuti' && (
+                  {!['belum', 'izin', 'sakit', 'cuti', 'libur'].includes(guru.statusFinal) && (
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                       {guru.jamMasuk && guru.jamMasuk !== '-' && (
                         <p className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">

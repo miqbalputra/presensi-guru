@@ -51,7 +51,7 @@ func TestN8nMonthlyConfirmationRemindersOnlyReturnsUnconfirmedTeachers(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.User{}, &models.MonthlyAttendanceConfirmation{}); err != nil {
+	if err := db.AutoMigrate(&models.User{}, &models.MonthlyAttendanceConfirmation{}, &models.Holiday{}); err != nil {
 		t.Fatal(err)
 	}
 	location, _ := time.LoadLocation("Asia/Jakarta")
