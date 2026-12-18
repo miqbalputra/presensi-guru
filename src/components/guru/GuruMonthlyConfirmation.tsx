@@ -141,11 +141,13 @@ export default function GuruMonthlyConfirmation({ onDialogStateChange }: { onDia
     }
   }
 
+  const currentMonth = confirmation?.isCurrentMonth === true
+  const canRevise = currentMonth || revisionPeriod.previousMonthOpen
   const handleCorrection = () => {
-    if (!revisionPeriod.previousMonthOpen) return
+    if (!canRevise) return
     setActionError('')
     setDialogOpen(false)
-    navigate('/guru/statistik?periode=bulan_lalu')
+    navigate(currentMonth ? '/guru/statistik?periode=bulan_ini' : '/guru/statistik?periode=bulan_lalu')
   }
 
   const needsConfirmation = Boolean(confirmation?.needsConfirmation ?? confirmation?.required)
@@ -172,7 +174,7 @@ export default function GuruMonthlyConfirmation({ onDialogStateChange }: { onDia
         </div>
 
         <div className="overflow-hidden rounded-xl border border-border">
-          <div className="border-b border-border bg-muted/40 px-3 py-2"><p className="text-xs font-semibold text-foreground">Daftar presensi bulan lalu · {rows.length} tanggal</p></div>
+          <div className="border-b border-border bg-muted/40 px-3 py-2"><p className="text-xs font-semibold text-foreground">Daftar presensi {confirmation?.period?.label} · {rows.length} tanggal</p></div>
           <div className="max-h-[38vh] overflow-auto">
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 bg-background text-muted-foreground"><tr><th className="px-3 py-2 font-semibold">Tanggal</th><th className="px-3 py-2 font-semibold">Masuk</th><th className="px-3 py-2 font-semibold">Pulang</th><th className="px-3 py-2 font-semibold">Status</th><th className="hidden px-3 py-2 font-semibold sm:table-cell">Keterangan</th></tr></thead>
@@ -183,7 +185,9 @@ export default function GuruMonthlyConfirmation({ onDialogStateChange }: { onDia
 
         {actionError && <Notice tone="error" onDismiss={() => setActionError('')}>{actionError}</Notice>}
         {confirmation?.status === 'correction_requested' && <Notice tone="warning">Pengajuan koreksi sudah dicatat. Rekap tetap menunggu persetujuan Anda setelah data selesai diperiksa.</Notice>}
-        <p className="text-xs text-muted-foreground">{revisionPeriod.previousMonthOpen
+        <p className="text-xs text-muted-foreground">{currentMonth
+          ? 'Jika hadir pada 11 atau 12 Desember tetapi masih tertulis Libur, pilih Ajukan Revisi dan isi jam masuk. Tunggu revisi diproses sebelum memilih Setuju.'
+          : revisionPeriod.previousMonthOpen
           ? 'Revisi bulan kemarin tersedia sampai tanggal 5 pukul 23.59 WIB. Pilih Ajukan Revisi, lalu pilih tanggal dan isi jam yang benar. Setelah admin memprosesnya, tinjau rekap kembali sebelum menyetujui.'
           : !revisionPeriod.accessReady ? 'Memuat akses pengajuan revisi...'
             : revisionPeriod.accessError ? 'Status akses revisi belum dapat dimuat. Tinjau kembali setelah koneksi tersedia.'
@@ -192,7 +196,7 @@ export default function GuruMonthlyConfirmation({ onDialogStateChange }: { onDia
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="ghost" onClick={() => setDialogOpen(false)} disabled={busy}>Nanti</Button>
-          {revisionPeriod.previousMonthOpen && <Button type="button" variant="outline" onClick={handleCorrection} disabled={busy}><PencilLine aria-hidden="true" />Ajukan Revisi</Button>}
+          {canRevise && <Button type="button" variant="outline" onClick={handleCorrection} disabled={busy}><PencilLine aria-hidden="true" />Ajukan Revisi</Button>}
           <Button type="button" onClick={handleConfirm} disabled={busy}><CheckCircle2 aria-hidden="true" />{action === 'confirm' ? 'Menyimpan...' : 'Setuju'}</Button>
         </div>
         <p className="flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground"><ClipboardCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />Presensi bulan berjalan tetap dapat digunakan. Rekap tetap tercatat sebagai konfirmasi meskipun admin kemudian melakukan koreksi data.</p>

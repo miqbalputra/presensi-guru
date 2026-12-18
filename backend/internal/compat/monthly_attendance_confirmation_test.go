@@ -416,3 +416,68 @@ func TestMonthlyConfirmationReminderKeepsAttendanceAvailableAndTracksFollowUp(t 
 		t.Fatalf("admin confirmation did not clear teacher reminder with the correct status: %+v", payload.Data)
 	}
 }
+
+func TestDecemberSemesterConfirmation(t *testing.T) {
+	loc, _ := time.LoadLocation("Asia/Jakarta")
+	now := time.Date(2026, 12, 19, 0, 0, 0, 0, loc)
+	dec := time.Date(2026, 12, 1, 0, 0, 0, 0, loc)
+	for _, tc := range []struct{ at, want time.Time }{
+		{now.Add(-time.Second), dec.AddDate(0, -1, 0)}, {now, dec},
+		{dec.AddDate(0, 1, 0), dec}, {dec.AddDate(0, 2, 0), dec.AddDate(0, 1, 0)},
+	} {
+		start, end, active := monthlyConfirmationPeriod(tc.at)
+		if !active || !start.Equal(tc.want) || !end.Equal(tc.want.AddDate(0, 1, -1)) {
+			t.Fatalf("period at %v: %v–%v", tc.at, start, end)
+		}
+	}
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.AutoMigrate(&models.User{}, &models.Setting{}, &models.AttendanceLog{}, &models.OptionalWorkday{}, &models.Holiday{}, &models.WeekendOverride{}, &models.MonthlyAttendanceConfirmation{}, &models.WebhookConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(db, config.Config{AppTimezone: "Asia/Jakarta"}, nil)
+	teacher := models.User{ID: 1, Role: "guru", Nama: "Guru"}
+	old := attendanceRevisionNow
+	attendanceRevisionNow = func() time.Time { return now }
+	defer func() { attendanceRevisionNow = old }()
+	for day := 10; day <= 12; day++ {
+		date := dec.AddDate(0, 0, day-1)
+		if err = db.Create(&models.OptionalWorkday{Tanggal: date, Nama: "Ujian"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err = h.validateNewAttendanceRevisionDate(teacher, date); (err == nil) != (day >= 11) {
+			t.Fatalf("revision %d: %v", day, err)
+		}
+	}
+	dates, err := h.eligibleAttendanceRevisionDates(teacher, dec.AddDate(0, 0, 9), dec.AddDate(0, 0, 11))
+	if err != nil || strings.Join(dates, ",") != "2026-12-11,2026-12-12" {
+		t.Fatalf("dates %v: %v", dates, err)
+	}
+	for day := 18; day <= 31; day++ {
+		if err = db.Create(&models.Holiday{Tanggal: dec.AddDate(0, 0, day-1), Nama: "Libur Semester"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	payload, err := h.monthlyConfirmationPayload(teacher, now)
+	if err != nil || payload["isCurrentMonth"] != true || payload["needsConfirmation"] != true {
+		t.Fatalf("early confirmation: %v %v", payload, err)
+	}
+	rows := payload["rows"].([]fiber.Map)
+	if len(rows) != 31 {
+		t.Fatal(len(rows))
+	}
+	for _, row := range rows[17:] {
+		if row["status"] != "libur" {
+			t.Fatal(row)
+		}
+	}
+	if err = db.Create(&models.MonthlyAttendanceConfirmation{UserID: teacher.ID, PeriodStart: dec, PeriodEnd: dec.AddDate(0, 1, -1), Status: monthlyConfirmationStatusConfirmed}).Error; err != nil {
+		t.Fatal(err)
+	}
+	payload, err = h.monthlyConfirmationPayload(teacher, dec.AddDate(0, 1, 0))
+	if err != nil || payload["needsConfirmation"] != false {
+		t.Fatalf("duplicate confirmation: %v %v", payload, err)
+	}
+}

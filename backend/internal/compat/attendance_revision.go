@@ -116,6 +116,11 @@ func revisionQueryRange(c *fiber.Ctx, location *time.Location) (time.Time, time.
 	return start, end, true, nil
 }
 
+// Teachers may report missing optional attendance for the semester exams.
+func examRevisionDate(date time.Time) bool {
+	return date.Year() == 2026 && date.Month() == time.December && (date.Day() == 11 || date.Day() == 12)
+}
+
 func (h *Handler) eligibleAttendanceRevisionDates(user models.User, start, end time.Time) ([]string, error) {
 	access, err := h.attendanceRevisionAccessAt(h.db, attendanceRevisionNow().In(appLocation(h)))
 	if err != nil {
@@ -158,7 +163,7 @@ func (h *Handler) eligibleAttendanceRevisionDates(user models.User, start, end t
 	for _, date := range dateRange(start, end) {
 		isWorkday, optional, _ := journalReportDayType(calendar, user, date, overrideByDate)
 		dateString := date.Format("2006-01-02")
-		if isWorkday || optional && logByDate[dateString] {
+		if isWorkday || optional && (logByDate[dateString] || examRevisionDate(date)) {
 			eligible = append(eligible, dateString)
 		}
 	}
@@ -332,7 +337,7 @@ func (h *Handler) validateNewAttendanceRevisionDate(user models.User, date time.
 	if queryErr != nil && !errors.Is(queryErr, gorm.ErrRecordNotFound) {
 		return queryErr
 	}
-	if !workday && !(optional && queryErr == nil) {
+	if !workday && !(optional && (queryErr == nil || examRevisionDate(date))) {
 		return revisionAPIError(fiber.StatusBadRequest, "REVISION_DATE_NOT_WORKDAY", "Tanggal ini bukan hari kerja yang dapat direvisi")
 	}
 	return nil

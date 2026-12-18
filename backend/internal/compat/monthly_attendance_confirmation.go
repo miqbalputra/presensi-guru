@@ -36,6 +36,11 @@ func monthlyConfirmationPeriod(now time.Time) (time.Time, time.Time, bool) {
 		return time.Time{}, time.Time{}, false
 	}
 	currentMonthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	// Semester break covers 18–31 December. Use January's normal period key
+	// so a teacher who confirms early is not asked to confirm twice.
+	if now.Year() == 2026 && now.Month() == time.December && now.Day() >= 19 {
+		return currentMonthStart, currentMonthStart.AddDate(0, 1, -1), true
+	}
 	return currentMonthStart.AddDate(0, -1, 0), currentMonthStart.AddDate(0, 0, -1), true
 }
 
@@ -198,6 +203,7 @@ func (h *Handler) monthlyConfirmationPayload(user models.User, now time.Time) (f
 	needsConfirmation := confirmation == nil || !monthlyConfirmationIsConfirmed(confirmation.Status)
 	deadline := monthlyConfirmationDeadline(start)
 	payload := fiber.Map{
+		"isCurrentMonth":    start.Year() == now.Year() && start.Month() == now.Month(),
 		"required":          needsConfirmation,
 		"needsConfirmation": needsConfirmation,
 		"deadlineAt":        deadline.Format(time.RFC3339),
