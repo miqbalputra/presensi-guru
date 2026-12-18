@@ -298,6 +298,22 @@ func TestJournalTeacherReportUsesCanonicalWorkdayAndAttendanceRules(t *testing.T
 	if len(payload.Data.Rows) != 7 || payload.Data.Rows[3].Tanggal != "2020-06-04" || payload.Data.Rows[3].Status != "alfa" || payload.Data.Rows[4].Status != "libur" {
 		t.Fatalf("unexpected report rows: %#v", payload.Data.Rows)
 	}
+	if payload.Data.Rows[5].Status != "hadir" {
+		t.Fatal("optional attendance must not be late")
+	}
+	if err := db.AutoMigrate(&models.JadwalPiket{}); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(db, cfg, auth.NewJWTManager(cfg))
+	report, err := h.buildMonthlyConfirmationReport(teacher, logs[3].Tanggal, logs[3].Tanggal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := report["rows"].([]fiber.Map)[0]
+	performance, err := h.monthlyPerformanceSummary(teacher, []map[string]any{row})
+	if err != nil || performance.Summary["hadir"] != 1 || performance.Summary["terlambat"] != 0 || performance.Summary["pulangBelumTercatat"] != 0 {
+		t.Fatalf("optional attendance penalties: %v %v", performance.Summary, err)
+	}
 }
 
 func TestJournalTeacherReportRejectsUnauthorizedAndInvalidTeacher(t *testing.T) {

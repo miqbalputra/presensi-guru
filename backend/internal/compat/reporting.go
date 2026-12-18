@@ -218,6 +218,9 @@ func (h *Handler) adminSummary(c *fiber.Ctx) error {
 	}
 	dataLogs := make([]map[string]any, 0, len(logs))
 	for _, log := range logs {
+		if _, optional := calendar.optional[log.Tanggal.Format("2006-01-02")]; optional && isPresentStatus(log.Status) {
+			log = optionalReportLog(log)
+		}
 		dataLogs = append(dataLogs, mapAttendance(log))
 	}
 	return httpx.Success(c, "Ringkasan dashboard berhasil diambil", fiber.Map{"period": period, "startDate": start.Format("2006-01-02"), "endDate": end.Format("2006-01-02"), "totalGuru": len(users), "totalHariAktif": workingDayCount(users, start, end, calendar), "stats": stats, "belumPresensiHariIni": missing, "logs": dataLogs})
@@ -535,7 +538,14 @@ func (h *Handler) completeStatsChart(c *fiber.Ctx) error {
 	earlyCheckouts := []map[string]any{}
 	izinSakit := []map[string]any{}
 	forgotten := []map[string]any{}
+	calendar, err := h.loadWorkdayCalendar(start, now)
+	if err != nil {
+		return err
+	}
 	for _, log := range logs {
+		if _, optional := calendar.optional[log.Tanggal.Format("2006-01-02")]; optional && isPresentStatus(log.Status) {
+			continue
+		}
 		isHadir := contains([]string{"hadir", "hadir_terlambat", "hadir_izin_terlambat"}, log.Status)
 		isLate := contains([]string{"hadir_terlambat", "hadir_izin_terlambat"}, log.Status)
 		if isHadir {

@@ -272,6 +272,9 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
         if (holiday?.target_gender) {
           return { id: `libur-${guruId}-${date}`, userId: guruId, tanggal: date, jamMasuk: '-', jamPulang: '-', status: 'libur', keterangan: `${holiday.nama || 'Libur'} — tidak presensi` }
         }
+        if (log && optionalSet.has(date) && log.status.startsWith('hadir')) {
+          return { ...log, status: 'hadir', keterangan: 'Lembur hari opsional · tanpa penalti terlambat atau lupa pulang' }
+        }
         if (log && !(optionalSet.has(date) && log.status === 'alfa')) return log
         if (optionalSet.has(date)) {
           return {

@@ -27,6 +27,7 @@ function DownloadLaporan() {
     error: reportError,
     retry: retryReport,
     attendanceLogs,
+    optionalWorkdays,
     getGuruSummary: getGuruSummaryFromHook,
     getGuruReportRows: getGuruReportRowsFromHook,
   } = useGuruReport(null, startDate, endDate, { allGuru: true })
@@ -346,7 +347,9 @@ function DownloadLaporan() {
     const rangeLogs = attendanceLogs.filter(log => log.tanggal >= startDate && log.tanggal <= endDate)
     const hariMap = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
 
-    const latePiketData = rangeLogs.filter(log => {
+    const optionalDates = new Set(optionalWorkdays)
+    const mandatoryLogs = rangeLogs.filter(log => !optionalDates.has(log.tanggal))
+    const latePiketData = mandatoryLogs.filter(log => {
       const logDate = new Date(log.tanggal)
       const hariIni = hariMap[logDate.getDay()]
       const isPiket = jadwalPiket.some(p => p.user_id === log.userId && p.hari === hariIni)
@@ -388,7 +391,7 @@ function DownloadLaporan() {
 
     // 5. Lupa Checkout Sheet
     const todayStr = new Date().toISOString().split('T')[0]
-    const forgottenData = rangeLogs.filter(log =>
+    const forgottenData = mandatoryLogs.filter(log =>
       log.tanggal < todayStr &&
       log.status.startsWith('hadir') &&
       (!log.jamPulang || log.jamPulang === '-')

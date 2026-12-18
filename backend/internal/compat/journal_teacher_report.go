@@ -113,12 +113,17 @@ func (h *Handler) buildTeacherAttendanceReport(teacher models.User, start, end t
 		isWorkday, isOptional, isOverrideOff := journalReportDayType(calendar, teacher, date, overrideByDate)
 
 		if isOptional {
-			if hasLog {
-				rows = append(rows, journalReportLogRow(log))
+			if hasLog && log.Status != "alfa" {
+				row := journalReportLogRow(log)
 				if isPresentStatus(log.Status) {
+					row = journalReportLogRow(optionalReportLog(log))
+					row["is_optional"] = true
 					totalWorkdays++
 					present++
 				}
+				rows = append(rows, row)
+			} else {
+				rows = append(rows, journalReportVirtualRow(dateString, "libur", "Hari kerja opsional (tidak hadir)"))
 			}
 			continue
 		}
@@ -256,6 +261,13 @@ func journalReportDayType(calendar workdayCalendar, teacher models.User, date ti
 	}
 	workday, optional := calendar.isWorkday(teacher, date)
 	return workday, optional, false
+}
+
+func optionalReportLog(log models.AttendanceLog) models.AttendanceLog {
+	log.Status = "hadir"
+	note := "Lembur hari opsional · tanpa penalti terlambat atau lupa pulang"
+	log.Keterangan = &note
+	return log
 }
 
 func journalReportLogRow(log models.AttendanceLog) fiber.Map {

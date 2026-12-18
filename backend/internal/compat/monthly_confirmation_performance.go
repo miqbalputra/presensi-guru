@@ -128,7 +128,8 @@ func (h *Handler) monthlyPerformanceSummary(teacher models.User, snapshotRows []
 		isPresent := isPresentStatus(status)
 		isLate := status == "hadir_terlambat" || status == "hadir_izin_terlambat"
 		isWorkday := isMonthlyPerformanceWorkday(status)
-		isPiket := isWorkday && piketByDay[dayName(date.Weekday())].ID != 0
+		optional := row["is_optional"] == true
+		isPiket := isWorkday && !optional && piketByDay[dayName(date.Weekday())].ID != 0
 
 		if isWorkday {
 			workdays++
@@ -147,7 +148,7 @@ func (h *Handler) monthlyPerformanceSummary(teacher models.User, snapshotRows []
 					} else {
 						punctual++
 					}
-					if isMissingMonthlyCheckout(checkOut) {
+					if !optional && isMissingMonthlyCheckout(checkOut) {
 						missingCheckout++
 					}
 				}
