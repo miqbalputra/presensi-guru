@@ -185,12 +185,12 @@ func (h *Handler) adminSummary(c *fiber.Ctx) error {
 	expected := 0
 	for _, user := range users {
 		for _, date := range dateRange(start, end) {
-			workday, _ := calendar.isWorkday(user, date)
-			if !workday {
+			workday, optional := calendar.isWorkday(user, date)
+			log, ok := byUserDate[analyticsUserDateKey(user.ID, date)]
+			if !workday && !(optional && isPresentStatus(log.Status)) {
 				continue
 			}
 			expected++
-			log, ok := byUserDate[fmt.Sprintf("%d:%s", user.ID, date.Format("2006-01-02"))]
 			if !ok {
 				continue
 			}
@@ -276,11 +276,11 @@ func (h *Handler) overviewChart(c *fiber.Ctx) error {
 	for _, date := range dateRange(start, now) {
 		hadir, tidak := 0, 0
 		for _, user := range users {
-			workday, _ := calendar.isWorkday(user, date)
-			if !workday {
+			workday, optional := calendar.isWorkday(user, date)
+			log, ok := logsByDateUser[fmt.Sprintf("%s:%d", date.Format("2006-01-02"), user.ID)]
+			if !workday && !(optional && isPresentStatus(log.Status)) {
 				continue
 			}
-			log, ok := logsByDateUser[fmt.Sprintf("%s:%d", date.Format("2006-01-02"), user.ID)]
 			if !ok {
 				tidak++
 			} else if contains([]string{"hadir", "hadir_terlambat", "hadir_izin_terlambat"}, log.Status) {
@@ -358,13 +358,17 @@ func (h *Handler) leaderboardChart(c *fiber.Ctx) error {
 		hadir, tepatWaktu, terlambat, izin, sakit, lupaPulang := 0, 0, 0, 0, 0, 0
 		lemburHari, lemburMenit, records := 0, 0, 0
 		for _, date := range dateRange(start, end) {
-			ok, _ := calendar.isWorkday(user, date)
-			if !ok {
+			workday, optional := calendar.isWorkday(user, date)
+			log, ok := logsByUserDate[analyticsUserDateKey(user.ID, date)]
+			if optional && isPresentStatus(log.Status) {
+				lemburHari++
+				lemburMenit += optionalOvertimeMinutes(log)
+			}
+			if !workday {
 				continue
 			}
 			workdays++
 			revisiLupa += approvedLupaCounts[analyticsUserDateKey(user.ID, date)]
-			log, ok := logsByUserDate[fmt.Sprintf("%d:%s", user.ID, date.Format("2006-01-02"))]
 			if !ok {
 				continue
 			}
@@ -584,6 +588,19 @@ func (h *Handler) completeStatsChart(c *fiber.Ctx) error {
 
 func isMissingCheckout(log models.AttendanceLog) bool {
 	return log.JamPulang == nil || strings.TrimSpace(*log.JamPulang) == "" || *log.JamPulang == "-" || *log.JamPulang == "00:00:00"
+}
+
+// Optional attendance earns a day even when the duration cannot be verified.
+func optionalOvertimeMinutes(log models.AttendanceLog) int {
+	if isMissingCheckout(log) || (log.LokasiPulang != nil && *log.LokasiPulang != "" && *log.LokasiPulang != "sekolah") {
+		return 0
+	}
+	in, validIn := parseClockMinutes(clockValue(log.JamMasuk))
+	out, validOut := parseClockMinutes(clockValue(log.JamPulang))
+	if !validIn || !validOut || in == 0 || out <= in {
+		return 0
+	}
+	return out - in
 }
 
 func overtimeMinutes(log models.AttendanceLog, date time.Time, piketByUserDay map[string]string) (int, bool) {

@@ -243,18 +243,25 @@ func (h *Handler) analyticsPeriod(users []models.User, start, end, todayDate tim
 		teacherCheckInMinutes, teacherCheckOutMinutes := 0, 0
 		teacherCheckInCount, teacherCheckOutCount := 0, 0
 		for _, date := range dateRange(start, end) {
-			workday, _ := calendar.isWorkday(user, date)
+			workday, optional := calendar.isWorkday(user, date)
+			key := analyticsUserDateKey(user.ID, date)
+			log, found := logsByUserDate[key]
+			if optional && isPresentStatus(log.Status) {
+				minutes := optionalOvertimeMinutes(log)
+				teacher.LemburHari++
+				teacher.LemburMenit += minutes
+				result.Summary.LemburHari++
+				result.Summary.LemburMenit += minutes
+			}
 			if !workday {
 				continue
 			}
-			key := analyticsUserDateKey(user.ID, date)
 			workdayByUserDate[key] = true
 			teacher.RevisiLupa += approvedLupaCounts[key]
 			daily := dailyByDate[date.Format("2006-01-02")]
 			teacher.TotalHariKerja++
 			result.Summary.TotalHariKerja++
 			daily.TotalHariKerja++
-			log, found := logsByUserDate[key]
 			if !found {
 				teacher.Alfa++
 				result.Summary.Alfa++

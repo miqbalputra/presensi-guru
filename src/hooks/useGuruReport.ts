@@ -104,7 +104,7 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
           if (cancelled) return
           setOverrides(overridesResponse.data || [])
 
-          const optionalDates = (optionalResponse.data || []).map((o) => o.tanggal || o)
+          const optionalDates = (optionalResponse.data || []).map((o) => String(o.tanggal || o).slice(0, 10))
           setOptionalWorkdays(
             optionalDates.length > 0 ? optionalDates : allResponse.data?.optional_dates || []
           )
@@ -205,8 +205,9 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
   // tidak boleh muncul sebagai Alfa.
   const getRelevantDates = useCallback((g) => {
     const todayStr = formatDateForInput(new Date())
-    return getRangeWorkdays(g).filter((date) => date <= todayStr)
-  }, [getRangeWorkdays])
+    const optional = new Set(getOptionalDates(g))
+    return getRangeWorkdays(g).filter((date) => date <= todayStr && !optional.has(date))
+  }, [getRangeWorkdays, getOptionalDates])
 
   const getGuruSummary = useCallback(
     (guruId, guruObj = null) => {
@@ -259,9 +260,9 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
       const workdayDates = getRelevantDates(g)
       const leaveDates = (leaveDatesCache[`${guruId}_${startDate}_${endDate}`] || []).filter(date => date <= formatDateForInput(new Date()))
       const leaveSet = new Set(leaveDates)
-      const optionalDatesWithPresence = optionalDates.filter((d) => logsByDate.has(d))
+      const pastOptionalDates = optionalDates.filter((d) => d <= formatDateForInput(new Date()) && d >= startDate && d <= endDate)
       const holidayDates = Array.from(holidayByDate.keys())
-      const allDates = Array.from(new Set([...workdayDates, ...leaveDates, ...optionalDatesWithPresence, ...holidayDates])).sort()
+      const allDates = Array.from(new Set([...workdayDates, ...leaveDates, ...pastOptionalDates, ...holidayDates])).sort()
 
       return allDates.map((date) => {
         if (leaveSet.has(date)) return { id: `cuti-${guruId}-${date}`, userId: guruId, tanggal: date, jamMasuk: "-", jamPulang: "-", status: "cuti", keterangan: "Cuti — tidak wajib presensi" }
@@ -271,14 +272,14 @@ export function useGuruReport(guru, startDate, endDate, options: { allGuru?: boo
         if (holiday?.target_gender) {
           return { id: `libur-${guruId}-${date}`, userId: guruId, tanggal: date, jamMasuk: '-', jamPulang: '-', status: 'libur', keterangan: `${holiday.nama || 'Libur'} — tidak presensi` }
         }
-        if (log) return log
+        if (log && !(optionalSet.has(date) && log.status === 'alfa')) return log
         if (optionalSet.has(date)) {
           return {
             id: `opsional-${guruId}-${date}`,
             tanggal: date,
             jamMasuk: '-',
             jamPulang: '-',
-            status: 'opsional',
+            status: 'libur',
             keterangan: 'Hari kerja opsional (tidak hadir)',
           }
         }

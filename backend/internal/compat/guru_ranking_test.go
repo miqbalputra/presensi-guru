@@ -71,9 +71,16 @@ func TestGuruRankingReturnsCurrentMonthTopTenAndMyRank(t *testing.T) {
 	}
 
 	clock := func(value string) *string { return &value }
+	twoHours, ninetyMinutes := "15:00", "14:30"
+	if today.Weekday() == time.Friday {
+		twoHours, ninetyMinutes = "12:15", "11:45"
+	}
+	if err := db.Create(&models.Holiday{Tanggal: today, Nama: "Ranking workday", IsWorkday: true}).Error; err != nil {
+		t.Fatal(err)
+	}
 	for _, user := range users[:11] {
 		if err := db.Create(&models.AttendanceLog{
-			UserID: user.ID, Nama: user.Nama, Tanggal: today, Status: "hadir", JamMasuk: clock("07:20"), JamPulang: clock("15:00"),
+			UserID: user.ID, Nama: user.Nama, Tanggal: today, Status: "hadir", JamMasuk: clock("07:20"), JamPulang: clock(twoHours),
 		}).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +94,7 @@ func TestGuruRankingReturnsCurrentMonthTopTenAndMyRank(t *testing.T) {
 	// The current-month record contributes a fractional 90-minute overtime
 	// bonus. The otherwise perfect previous-month record must stay excluded.
 	if err := db.Create(&models.AttendanceLog{
-		UserID: users[11].ID, Nama: users[11].Nama, Tanggal: today, Status: "hadir", JamMasuk: clock("07:00"), JamPulang: clock("14:30"),
+		UserID: users[11].ID, Nama: users[11].Nama, Tanggal: today, Status: "hadir", JamMasuk: clock("07:00"), JamPulang: clock(ninetyMinutes),
 	}).Error; err != nil {
 		t.Fatal(err)
 	}

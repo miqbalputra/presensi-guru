@@ -22,6 +22,8 @@ type analyticsTestResponse struct {
 	Success bool `json:"success"`
 	Data    struct {
 		Summary struct {
+			LemburHari      int `json:"lemburHari"`
+			LemburMenit     int `json:"lemburMenit"`
 			TotalGuru       int `json:"totalGuru"`
 			TotalHariKerja  int `json:"totalHariKerja"`
 			Hadir           int `json:"hadir"`
@@ -47,7 +49,7 @@ type analyticsTestResponse struct {
 	} `json:"data"`
 }
 
-func analyticsTestSetup(t *testing.T) (*fiber.App, *auth.JWTManager, models.User, models.User, models.User, string, string) {
+func analyticsTestSetup(t *testing.T, setup ...func(*gorm.DB, time.Time)) (*fiber.App, *auth.JWTManager, models.User, models.User, models.User, string, string) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open("file:"+strings.ReplaceAll(t.Name(), "/", "-")+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
@@ -81,6 +83,9 @@ func analyticsTestSetup(t *testing.T) (*fiber.App, *auth.JWTManager, models.User
 	if err := db.Create(&logs).Error; err != nil {
 		t.Fatal(err)
 	}
+	for _, prepare := range setup {
+		prepare(db, start)
+	}
 	if err := db.Create(&models.JadwalPiket{UserID: guruOne.ID, NamaGuru: guruOne.Nama, Hari: dayName(start.AddDate(0, 0, 1).Weekday()), IsActive: true}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -110,6 +115,25 @@ func analyticsRequest(t *testing.T, app *fiber.App, manager *auth.JWTManager, us
 		}
 	}
 	return response, payload
+}
+
+func TestOptionalAttendanceCountsOvertimeWithoutAbsence(t *testing.T) {
+	app, manager, admin, _, _, start, end := analyticsTestSetup(t, func(db *gorm.DB, start time.Time) {
+		for i := 0; i < 3; i++ {
+			if err := db.Create(&models.OptionalWorkday{Tanggal: start.AddDate(0, 0, i), Nama: "Remidial"}).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	_, payload := analyticsRequest(t, app, manager, admin, "/api/v1/reports/analytics?start_date="+start+"&end_date="+end)
+	s := payload.Data.Summary
+	if !payload.Success || s.Alfa != 0 || s.TotalHariKerja != 0 || s.LupaCheckout != 0 || s.Terlambat != 0 || s.LemburHari != 3 || s.LemburMenit != 420+380 {
+		t.Fatalf("optional summary: %+v", s)
+	}
+	same := "10:37"
+	if optionalOvertimeMinutes(models.AttendanceLog{JamMasuk: &same, JamPulang: &same}) != 0 {
+		t.Fatal("equal timestamps must not earn minutes")
+	}
 }
 
 func TestAnalyticsReportUsesCanonicalStatusAndCheckoutRules(t *testing.T) {
