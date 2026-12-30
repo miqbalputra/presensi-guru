@@ -72,7 +72,7 @@ window.addEventListener('error', (event) => {
 if ('serviceWorker' in navigator) {
   // Query versi membuat request worker unik per build sehingga CDN/browser
   // tidak dapat mempertahankan sw.js lama pada PWA yang sedang dibuka.
-  const SERVICE_WORKER_URL = '/sw.js?build=pwa-v17'
+  const SERVICE_WORKER_URL = '/sw.js?build=pwa-v18'
   let refreshing = false
   let hadController = Boolean(navigator.serviceWorker.controller)
 

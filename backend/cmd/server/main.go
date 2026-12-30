@@ -134,7 +134,7 @@ func main() {
 		// HTML shell, manifest, and service worker must not be held by the
 		// browser/CDN between deployments. Hashed assets remain immutable above.
 		switch c.Path() {
-		case "/", "/index.html", "/sw.js", "/manifest.json":
+		case "/", "/index.html", "/sw.js", "/boot-recovery.js", "/manifest.json":
 			c.Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
 			c.Set("Pragma", "no-cache")
 			c.Set("Expires", "0")

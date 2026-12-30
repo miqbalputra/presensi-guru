@@ -1,4 +1,4 @@
-const CACHE_NAME = 'geo-presensi-v17';
+const CACHE_NAME = 'geo-presensi-v18';
 const ASSETS_TO_CACHE = [
   '/manifest.json',
   '/icon-192.png',
@@ -54,7 +54,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
   // Jangan pernah intercept request ke sw.js sendiri
-  if (url.pathname === '/sw.js') {
+  if (url.pathname === '/sw.js' || url.pathname === '/boot-recovery.js') {
     return;
   }
 
