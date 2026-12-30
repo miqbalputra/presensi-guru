@@ -687,6 +687,7 @@ function GuruHome({ user, onChangeTab, gmailComplete = false }) {
         await checkTodayAttendance()
       }
 
+      window.dispatchEvent(new Event('guru-attendance-saved'))
       const saved = attendance || {}
       let successMessage = response.message || `Presensi ${status} berhasil disimpan!`
       const isLate = ['hadir_terlambat', 'hadir_izin_terlambat'].includes(saved.status)

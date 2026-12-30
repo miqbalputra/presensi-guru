@@ -75,7 +75,7 @@ func (h *Handler) n8nMonthlyConfirmationReminders(c *fiber.Ctx) error {
 				continue
 			}
 			confirmation, found := byUserID[user.ID]
-			if found && monthlyConfirmationIsConfirmed(confirmation.Status) {
+			if found && monthlyConfirmationIsConfirmed(confirmation.Status) && !supersededConfirmation(confirmation, now) {
 				continue
 			}
 			phone := ""

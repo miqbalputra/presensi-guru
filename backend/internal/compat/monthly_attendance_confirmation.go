@@ -29,6 +29,27 @@ func monthlyConfirmationIsConfirmed(status string) bool {
 // can be exercised without coupling tests to the machine clock.
 var monthlyConfirmationNow = time.Now
 
+// A confirmation made before the meeting cannot cover the final workday.
+func supersededConfirmation(c models.MonthlyAttendanceConfirmation, now time.Time) bool {
+	if c.PeriodStart.Format("2006-01") != "2026-12" || !monthlyConfirmationIsConfirmed(c.Status) {
+		return false
+	}
+	cutoff := time.Date(2026, time.December, 31, 0, 0, 0, 0, now.Location())
+	return !now.Before(cutoff) && (c.ConfirmedAt == nil || c.ConfirmedAt.Before(cutoff))
+}
+
+func awaitingMeetingAttendance(report fiber.Map, now time.Time) bool {
+	if now.Format("2006-01-02") != "2026-12-31" {
+		return false
+	}
+	for _, row := range report["rows"].([]fiber.Map) {
+		if row["tanggal"] == "2026-12-31" {
+			return row["status"] == "alfa" || row["status"] == "libur"
+		}
+	}
+	return true
+}
+
 func monthlyConfirmationPeriod(now time.Time) (time.Time, time.Time, bool) {
 	now = dateOnly(now)
 	activation := time.Date(2026, time.October, 1, 0, 0, 0, 0, now.Location())
@@ -81,6 +102,11 @@ func (h *Handler) findMonthlyConfirmation(userID uint, periodStart time.Time) (*
 	}
 	if err != nil {
 		return nil, err
+	}
+	if supersededConfirmation(confirmation, monthlyConfirmationNow().In(appLocation(h))) {
+		confirmation.Status = "pending"
+		confirmation.ConfirmedAt = nil
+		confirmation.ConfirmedByAdminID = nil
 	}
 	return &confirmation, nil
 }
@@ -230,6 +256,7 @@ func (h *Handler) monthlyConfirmationPayload(user models.User, now time.Time) (f
 		return nil, err
 	}
 	payload["summary"] = report["summary"]
+	payload["awaitingMeetingAttendance"] = awaitingMeetingAttendance(report, now)
 	payload["rows"] = report["rows"]
 	payload["correctionWhatsAppUrl"] = correctionURL
 	return payload, nil
@@ -273,6 +300,9 @@ func (h *Handler) confirmMonthlyConfirmation(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if awaitingMeetingAttendance(report, now) {
+		return httpx.Error(c, fiber.StatusConflict, "MEETING_ATTENDANCE_REQUIRED", "Silakan presensi rapat 31 Desember terlebih dahulu.")
+	}
 	snapshot, err := json.Marshal(report)
 	if err != nil {
 		return err
@@ -291,9 +321,10 @@ func (h *Handler) confirmMonthlyConfirmation(c *fiber.Ctx) error {
 			return err
 		}
 	} else if err := h.db.Model(confirmation).Updates(map[string]any{
-		"status":       monthlyConfirmationStatusConfirmed,
-		"confirmed_at": confirmedAt,
-		"snapshot":     string(snapshot),
+		"status":                monthlyConfirmationStatusConfirmed,
+		"confirmed_by_admin_id": nil,
+		"confirmed_at":          confirmedAt,
+		"snapshot":              string(snapshot),
 	}).Error; err != nil {
 		return err
 	}
@@ -369,6 +400,9 @@ func (h *Handler) adminMonthlyConfirmations(c *fiber.Ctx) error {
 	}
 	byUserID := make(map[uint]models.MonthlyAttendanceConfirmation, len(confirmations))
 	for _, confirmation := range confirmations {
+		if supersededConfirmation(confirmation, now) {
+			continue
+		}
 		byUserID[confirmation.UserID] = confirmation
 	}
 
@@ -482,6 +516,9 @@ func (h *Handler) adminConfirmMonthlyConfirmation(c *fiber.Ctx) error {
 	report, err := h.buildMonthlyConfirmationReport(teacher, start, end)
 	if err != nil {
 		return err
+	}
+	if awaitingMeetingAttendance(report, now) {
+		return httpx.Error(c, fiber.StatusConflict, "MEETING_ATTENDANCE_REQUIRED", "Presensi rapat 31 Desember belum tercatat.")
 	}
 	snapshot, err := json.Marshal(report)
 	if err != nil {

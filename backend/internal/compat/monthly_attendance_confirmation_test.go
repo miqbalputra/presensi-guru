@@ -473,9 +473,39 @@ func TestDecemberSemesterConfirmation(t *testing.T) {
 			t.Fatal(row)
 		}
 	}
-	if err = db.Create(&models.MonthlyAttendanceConfirmation{UserID: teacher.ID, PeriodStart: dec, PeriodEnd: dec.AddDate(0, 1, -1), Status: monthlyConfirmationStatusConfirmed}).Error; err != nil {
+	previousClock := monthlyConfirmationNow
+	monthlyConfirmationNow = func() time.Time { return now }
+	t.Cleanup(func() { monthlyConfirmationNow = previousClock })
+	meeting := dec.AddDate(0, 1, -1)
+	early := now
+	confirmation := models.MonthlyAttendanceConfirmation{UserID: teacher.ID, PeriodStart: dec, PeriodEnd: meeting, Status: monthlyConfirmationStatusConfirmed, ConfirmedAt: &early}
+	if err = db.Create(&confirmation).Error; err != nil {
 		t.Fatal(err)
 	}
+	now = meeting.Add(-time.Second)
+	payload, err = h.monthlyConfirmationPayload(teacher, now)
+	if err != nil || payload["needsConfirmation"] != false {
+		t.Fatal("early confirmation must remain valid until midnight")
+	}
+	now = meeting
+	if err = db.Model(&models.Holiday{}).Where("tanggal = ?", meeting.Format("2006-01-02")).Update("is_workday", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	payload, err = h.monthlyConfirmationPayload(teacher, now)
+	if err != nil || payload["needsConfirmation"] != true || payload["awaitingMeetingAttendance"] != true {
+		t.Fatalf("meeting before attendance: %v %v", payload, err)
+	}
+	if err = db.Create(&models.AttendanceLog{UserID: teacher.ID, Tanggal: meeting, Status: "hadir"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	payload, err = h.monthlyConfirmationPayload(teacher, now)
+	if err != nil || payload["awaitingMeetingAttendance"] != false || payload["rows"].([]fiber.Map)[30]["status"] != "hadir" {
+		t.Fatalf("meeting after attendance: %v %v", payload, err)
+	}
+	if err = db.Model(&confirmation).Update("confirmed_at", meeting).Error; err != nil {
+		t.Fatal(err)
+	}
+	now = dec.AddDate(0, 1, 0)
 	payload, err = h.monthlyConfirmationPayload(teacher, dec.AddDate(0, 1, 0))
 	if err != nil || payload["needsConfirmation"] != false {
 		t.Fatalf("duplicate confirmation: %v %v", payload, err)

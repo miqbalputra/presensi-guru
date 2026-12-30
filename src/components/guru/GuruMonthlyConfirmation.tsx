@@ -102,7 +102,7 @@ export default function GuruMonthlyConfirmation({ onDialogStateChange }: { onDia
       const response = await monthlyAttendanceConfirmationAPI.getMine()
       const data = response.data || { needsConfirmation: false }
       setConfirmation(data)
-      setDialogOpen(Boolean(data.needsConfirmation ?? data.required))
+      setDialogOpen(Boolean(data.needsConfirmation ?? data.required) && !data.awaitingMeetingAttendance)
     } catch (failure) {
       setConfirmation(null)
       setError(failure.message || 'Status konfirmasi rekap belum dapat dimuat.')
@@ -118,11 +118,17 @@ export default function GuruMonthlyConfirmation({ onDialogStateChange }: { onDia
         if (ignore) return
         const data = response.data || { needsConfirmation: false }
         setConfirmation(data)
-        setDialogOpen(Boolean(data.needsConfirmation ?? data.required))
+        setDialogOpen(Boolean(data.needsConfirmation ?? data.required) && !data.awaitingMeetingAttendance)
       })
       .catch((failure) => { if (!ignore) setError(failure.message || 'Status konfirmasi rekap belum dapat dimuat.') })
       .finally(() => { if (!ignore) setLoading(false) })
     return () => { ignore = true }
+  }, [])
+
+  useEffect(() => {
+    const refresh = () => { void loadConfirmation() }
+    window.addEventListener('guru-attendance-saved', refresh)
+    return () => window.removeEventListener('guru-attendance-saved', refresh)
   }, [])
 
   const handleConfirm = async () => {
@@ -154,6 +160,9 @@ export default function GuruMonthlyConfirmation({ onDialogStateChange }: { onDia
   if (loading) return null
   if (error) return <Notice onRetry={loadConfirmation}>{error}</Notice>
   if (!needsConfirmation) return null
+  if (confirmation?.awaitingMeetingAttendance) {
+    return <Notice tone="warning">Silakan presensi rapat 31 Desember terlebih dahulu. Setelah presensi tersimpan, konfirmasikan kembali rekap Desember untuk perhitungan ihsan.</Notice>
+  }
 
   const busy = Boolean(action)
   const summary = confirmation?.summary || {}
@@ -165,6 +174,7 @@ export default function GuruMonthlyConfirmation({ onDialogStateChange }: { onDia
       <div className="space-y-4">
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
           Rekap mencakup {formatDate(confirmation?.period?.startDate)} – {formatDate(confirmation?.period?.endDate)}. Persetujuan Anda dicatat sebagai bukti konfirmasi penggajian.
+          {confirmation?.period?.endDate === '2026-12-31' && !currentMonth && ' Periksa kembali presensi rapat 31 Desember sebelum menyetujui rekap.'}
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
