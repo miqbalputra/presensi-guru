@@ -739,6 +739,7 @@ export const todayCheckInRecalculationAPI = {
 // Satu sumber data untuk seluruh dashboard Analitik. Endpoint ini hanya
 // membaca laporan; filter tidak mengubah data presensi atau aturan kalender.
 export const adminAnalyticsAPI = {
+  archive: (month: string) => fetchAPI(`/v1/admin/ihsan?month=${encodeURIComponent(month)}`, { method: "GET" }),
   get: async ({ startDate, endDate, tipeGuru = '', userId = '' }, signal?: AbortSignal) => {
     const params = new URLSearchParams({ start_date: startDate, end_date: endDate })
     if (tipeGuru) params.set('tipe_guru', tipeGuru)

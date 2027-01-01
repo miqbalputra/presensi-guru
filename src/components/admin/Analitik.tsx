@@ -1,5 +1,5 @@
 import AnalyticsWorkspace from './AnalyticsWorkspace'
 
-export default function Analitik() {
-  return <AnalyticsWorkspace />
+export default function Analitik({ canManage = false }) {
+  return <AnalyticsWorkspace canManage={canManage} />
 }

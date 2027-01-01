@@ -327,6 +327,20 @@ func TestMonthlyConfirmationReminderKeepsAttendanceAvailableAndTracksFollowUp(t 
 	if err := db.Model(&attendance).Update("status", "izin").Error; err != nil {
 		t.Fatal(err)
 	}
+	archive, err := app.Test(request(http.MethodGet, "/api/v1/admin/ihsan?month=2026-09", adminToken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Body.Close()
+	var frozen struct {
+		Data []struct {
+			Summary struct{ Hadir int }
+			Rows    []map[string]any
+		}
+	}
+	if err := json.NewDecoder(archive.Body).Decode(&frozen); err != nil || len(frozen.Data) != 1 || len(frozen.Data[0].Rows) != 30 || frozen.Data[0].Summary.Hadir != 1 {
+		t.Fatalf("archive status %d: %+v %v", archive.StatusCode, frozen, err)
+	}
 	if err := db.First(&confirmation, confirmation.ID).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -64,6 +64,7 @@ func (h *Handler) RegisterCoreRoutes(app fiber.Router) {
 	v1.Get("/admin/attendance-revision-access", protected, auth.RequireRoles("admin", "kepala_sekolah"), h.getAttendanceRevisionAccess)
 	v1.Put("/admin/attendance-revision-access", protected, auth.RequireRoles("admin"), h.updateAttendanceRevisionAccess)
 	v1.Post("/admin/attendance-revisions/:id/decision", protected, auth.RequireRoles(admin...), h.decideAttendanceRevision)
+	v1.Get("/admin/ihsan", protected, auth.RequireRoles("admin", "kepala_sekolah"), h.ihsanArchive)
 	v1.Get("/admin/monthly-confirmations", protected, auth.RequireRoles("admin", "kepala_sekolah"), h.adminMonthlyConfirmations)
 	v1.Post("/admin/monthly-confirmations/:userId/confirm", protected, auth.RequireRoles("admin", "kepala_sekolah"), h.adminConfirmMonthlyConfirmation)
 	v1.All("/admin/monthly-confirmation-contact", protected, auth.RequireRoles("admin"), h.monthlyConfirmationContact)

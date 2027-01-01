@@ -134,7 +134,7 @@ function AdminDashboard({ user, onLogout, installBanner }) {
             <Suspense fallback={<SectionLoading />}>
               <Routes>
                 <Route path="/" element={<DashboardHome user={user} />} />
-                <Route path="/analitik" element={<Analitik />} />
+                <Route path="/analitik" element={<Analitik canManage={user?.role === 'admin'} />} />
                 <Route path="/data-guru" element={<DataGuru />} />
                 <Route path="/arsip-guru" element={<ArsipGuru />} />
                 <Route path="/jadwal-piket" element={<JadwalPiket />} />

@@ -55,7 +55,11 @@ func (h *Handler) settings(c *fiber.Ctx) error {
 	}
 	key := stringValue(body, "setting_key", "settingKey")
 	value := stringValue(body, "setting_value", "settingValue")
-	if key == "" || !allowedSettings[key] {
+	if strings.HasPrefix(key, "academic_year_") {
+		if !validAcademicYear(key, value) {
+			return invalid(c, "Tanggal semester harus berurutan dalam tahun ajaran Juli sampai Juni")
+		}
+	} else if key == "" || !allowedSettings[key] {
 		return invalid(c, "Setting key tidak valid")
 	}
 	if key == "radius_gps" {

@@ -133,6 +133,19 @@ func runSQLite(db *gorm.DB) error {
 	}
 	for _, entry := range entries {
 		version := strings.TrimSuffix(entry.Name(), ".sql")
+		if version == "012_january_2027_break" {
+			for day := 1; day <= 3; day++ {
+				date := time.Date(2027, time.January, day, 0, 0, 0, 0, time.UTC)
+				dayKey := date.Format("2006-01-02")
+				if err := db.Exec(`INSERT INTO holidays (tanggal,nama,jenis,is_workday,target_gender)
+ SELECT ?, 'Libur semester','sekolah',0,''
+ WHERE NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = ?)
+ AND NOT EXISTS (SELECT 1 FROM holidays WHERE substr(tanggal,1,10) = ?)
+ AND NOT EXISTS (SELECT 1 FROM attendance_logs WHERE substr(tanggal,1,10) = ?)`, date, version, dayKey, dayKey).Error; err != nil {
+					return err
+				}
+			}
+		}
 		if err := db.Exec("INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)", version).Error; err != nil {
 			return fmt.Errorf("record sqlite migration %s: %w", version, err)
 		}
